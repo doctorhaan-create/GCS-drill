@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>소생실 GCS 드릴</title>
+<style>
+  :root { --ink:#17303a; --muted:#4d6871; --bg:#e9eff0; --panel:#fff; --line:#b9cace; --accent:#0b6170; --ok:#1c6b3c; --bad:#a3301f; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif; word-break:keep-all; }
+  h1 { font-size:1.6rem; line-height:1.3; margin:0 0 8px; }
+  h2 { font-size:1.1rem; margin:22px 0 8px; }
+  button { font:inherit; font-weight:600; min-height:46px; padding:6px 14px; border:1px solid var(--accent); border-radius:6px; background:var(--panel); color:var(--accent); cursor:pointer; }
+  button.main { background:var(--accent); color:#fff; }
+  button:disabled { background:#dbe4e6; border-color:#dbe4e6; color:#5b7078; cursor:default; }
+  :focus-visible, label:has(input:focus-visible) { outline:3px solid #d97a0b; outline-offset:2px; }
+  .page { max-width:680px; margin:auto; padding:28px 16px 40px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); }
+  th, td { text-align:left; vertical-align:top; padding:7px 10px; border-bottom:1px solid var(--line); }
+  td:first-child, th:first-child { white-space:nowrap; }
+  summary { cursor:pointer; font-weight:600; padding:8px 0; }
+  .note { color:var(--muted); font-size:.9rem; }
+
+  #drill { height:100dvh; min-height:640px; max-width:1080px; margin:auto; padding:8px 10px; display:grid; gap:8px;
+           grid-template:"head" auto "talk" auto "stage" minmax(200px,1fr) "ctrl" auto / 1fr; }
+  #head { grid-area:head; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  #head h2 { margin:0; font-size:1rem; outline:none; }
+  #clock { font-variant-numeric:tabular-nums; }
+  #talk { grid-area:talk; min-height:76px; }
+  #talk p { margin:0; min-height:1.45em; line-height:1.45; }
+  #staff { color:var(--muted); font-size:.88rem; }
+  #said { font-weight:700; }
+  #stage { grid-area:stage; min-height:0; background:#d7e3e5; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #stage svg { display:block; width:100%; height:100%; }
+  #ctrl { grid-area:ctrl; display:flex; flex-direction:column; gap:8px; }
+  #stim { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  #stim button { padding:6px 4px; }
+  fieldset { border:0; margin:0 0 6px; padding:0; display:flex; gap:5px; align-items:stretch; }
+  legend { float:left; width:24px; padding:0; font-weight:700; font-size:1.1rem; align-self:center; }
+  fieldset label { flex:1 1 0; min-width:0; min-height:46px; border:1px solid var(--line); border-radius:6px; background:var(--panel); display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.2; font-weight:700; cursor:pointer; position:relative; }
+  fieldset small { font-size:.7rem; font-weight:400; color:var(--muted); white-space:nowrap; letter-spacing:-.04em; }
+  fieldset input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }
+  label:has(:checked) { background:var(--accent); border-color:var(--accent); color:#fff; }
+  label:has(:checked) small { color:#fff; }
+  #submit { width:100%; }
+  #answer { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  #answer p { margin:0 0 6px; }
+  #answer .total { font-size:1.1rem; font-weight:700; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  @media (min-width:800px) {
+    #drill { grid-template:"head head" auto "stage talk" auto "stage ctrl" 1fr / minmax(300px,1fr) minmax(400px,1fr); padding:16px; column-gap:20px; max-height:860px; }
+    #talk { min-height:104px; } #said { font-size:1.2rem; }
+    fieldset small { font-size:.78rem; }
+  }
+</style>
+</head>
+<body>
+
+<main id="start" class="page">
+  <h1>소생실 GCS 드릴</h1>
+  <p>환자 10명을 보고 E, V, M을 판단합니다. 환자가 나타나는 순간부터 제출할 때까지 시간을 잽니다. 시간제한은 없습니다.</p>
+  <div class="row"><button class="main" data-go>시작</button><button data-reset>틀린 기록 지우기</button></div>
+  <details>
+    <summary>채점 기준과 규칙</summary>
+    <table id="guide"></table>
+    <ul>
+      <li>좌우 반응이 다르면 더 좋은 쪽으로 채점합니다.</li>
+      <li>평가할 수 없는 항목은 NT로 적습니다. NT를 1점으로 바꾸지 않고, 총점도 내지 않습니다.</li>
+      <li>통증 자극은 승모근 압박 하나로 단순화했습니다. 공식 평가지는 E2를 손끝 자극에 대한 눈뜨기로 적고 있습니다.</li>
+    </ul>
+    <p class="note">기준: Glasgow Coma Scale: Do it this way (Teasdale 2015), glasgowcomascale.org</p>
+  </details>
+  <p class="note">교육용입니다. 실제 환자의 평가 도구로 쓰지 마세요. 틀린 단계는 이 브라우저에만 저장되며, 다음 출제에 반영됩니다.</p>
+</main>
+
+<main id="drill" hidden>
+  <div id="head"><h2 id="who" tabindex="-1"></h2><span id="clock"></span></div>
+  <div id="talk"><p id="staff"></p><p id="said" aria-live="polite"></p></div>
+  <div id="stage"><svg id="patient" viewBox="30 0 300 492" role="img" aria-label="침대에 누운 환자"></svg></div>
+  <div id="ctrl">
+    <div id="stim"><button data-act="ask">질문</button><button data-act="command">지시</button><button data-act="pain">통증 자극</button></div>
+    <form id="score"></form>
+    <div id="answer" hidden aria-live="polite"></div>
+    <button id="submit" class="main" disabled>제출</button>
+  </div>
+</main>
+
+<main id="result" class="page" hidden></main>
+
+<script>
+/* ---------- 채점 기준 ---------- */
+const LEVELS = {
+  E: { 4:['자발','자극 전부터 눈을 뜨고 있습니다'], 3:['소리','말소리에 눈을 뜹니다'], 2:['압박','압박 자극에만 눈을 뜹니다'], 1:['없음','자극해도 눈을 뜨지 않습니다'], NT:['불가','눈꺼풀이 부어 눈을 뜰 수 없습니다'] },
+  V: { 5:['지남력','이름, 장소, 날짜를 맞게 답합니다'], 4:['혼돈','대화는 되지만 내용이 틀립니다'], 3:['단어','알아들을 수 있는 단어만 말합니다'], 2:['신음','신음만 냅니다'], 1:['없음','소리를 내지 않습니다'], NT:['불가','기관내관 때문에 말할 수 없습니다'] },
+  M: { 6:['지시','지시대로 손을 쥐었다 폅니다'], 5:['국소화','손을 쇄골 위, 자극하는 곳까지 가져갑니다'], 4:['정상굴곡','팔꿈치를 빠르게 굽히고 팔이 몸에서 떨어집니다'], 3:['이상굴곡','팔을 천천히 굽혀 가슴을 가로지르고 엄지를 말아 쥡니다'], 2:['신전','팔꿈치를 펴고 팔이 안쪽으로 돌아갑니다'], 1:['없음','팔다리를 움직이지 않습니다'] },
+};
+const PARTS = ['E', 'V', 'M'], order = p => Object.keys(LEVELS[p]).sort((a, b) => (b === 'NT' ? -1 : +b) - (a === 'NT' ? -1 : +a));
+// 임상적으로 어울리는 조합만 출제한다
+const COMBOS = ['456','446','356','346', '445','435','345','335','325','235','225', '334','324','234','224','214','124','114', '223','213','123','113', '212','122','112', '111',
+  // 추가: 실어증·함구처럼 말만 나쁜 환자, 눈은 뜨지만 운동반응이 나쁜 환자 등
+  '436','336','426', '415','315','215', '434','424','314', '413','313','323', '412','312','222'];
+const M_SHARE = { 6:.2, 5:.2, 4:.2, 3:.18, 2:.14, 1:.08 };
+const WEAK_SIDE = { 6:[1], 5:[3, 2], 4:[2, 1], 3:[2, 1], 2:[1] };
+const PEOPLE = [['김영수','남'],['박정호','남'],['이상철','남'],['최민재','남'],['정우진','남'],['김미경','여'],['이순자','여'],['박지현','여'],['최은정','여'],['한서연','여'],
+  ['강동훈','남'],['조병철','남'],['윤태호','남'],['임성민','남'],['오준혁','남'],['장영희','여'],['신혜진','여'],['권말순','여'],['송유나','여'],['배정숙','여']];
+
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const best = c => Math.max(c.left, c.right);
+const truth = c => ({ E:String(c.E), V:String(c.V), M:String(best(c)) });
+function notation(s) {
+  const text = PARTS.map(p => s[p] === 'NT' ? `${p} NT` : p + s[p]).join(' ');
+  return PARTS.some(p => s[p] === 'NT') ? text : `${text} = ${PARTS.reduce((t, p) => t + Number(s[p]), 0)}`;
+}
+const median = a => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+
+/* ---------- 틀린 기록: 단계별 최근 오답률 0~1 ---------- */
+const KEY = 'gcs-drill-miss';
+let miss = {};
+try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v === 'object') miss = v; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(miss)); } catch {} };
+const learn = (level, wrong) => { miss[level] = (Number(miss[level]) || 0) * .7 + (wrong ? .3 : 0); };
+
+/* ---------- 출제 ---------- */
+function weight(k) {
+  const same = COMBOS.filter(x => x[2] === k[2]).length;
+  return M_SHARE[k[2]] / same * PARTS.reduce((w, p, i) => w * (1 + 3 * (Number(miss[p + k[i]]) || 0)), 1);
+}
+function drawCombos(count) {
+  const pool = [...COMBOS], out = [];
+  while (out.length < count) {
+    let r = Math.random() * pool.reduce((s, k) => s + weight(k), 0), i = 0;
+    while (i < pool.length - 1 && (r -= weight(pool[i])) > 0) i++;
+    out.push(pool.splice(i, 1)[0]);
+  }
+  return out;
+}
+function makeSet() {
+  const people = [...PEOPLE].sort(() => Math.random() - .5);
+  const cases = drawCombos(10).map((k, i) => {
+    const [E, V, M] = [...k].map(Number), mirror = Math.random() < .5;
+    return { E, V, left:M, right:M, mirror, awake:E >= 3, name:people[i][0], sex:people[i][1], age:20 + Math.floor(Math.random() * 65),
+      line:Math.floor(Math.random() * 3), skin:pick(['#e2b08f', '#d9a27e', '#ecc0a2']) };
+  });
+  const free = cases.map((_, i) => i).sort(() => Math.random() - .5);
+  const take = (n, ok) => { for (let i = 0; i < free.length && n; i++) if (ok(cases[free[i]])) { yieldCase(cases[free[i]]); free.splice(i--, 1); n--; } };
+  let yieldCase = c => {   // 좌우가 다른 환자. 그림에서는 항상 화면 오른쪽 팔이 좋은 쪽이고 mirror로 뒤집는다
+    const weak = pick(WEAK_SIDE[best(c)]);
+    if (c.mirror) c.left = weak, c.weakSide = '왼'; else c.right = weak, c.weakSide = '오른';
+  };
+  take(pick([1, 2]), c => best(c) > 1);
+  yieldCase = c => { c.V = 'NT'; }; take(pick([1, 2]), () => true);
+  yieldCase = c => { c.E = 'NT'; }; take(Math.random() < .35 ? 1 : 0, () => true);
+  return cases;
+}
+function speech(c, act) {
+  const now = new Date(), m = now.getMonth() + 1, d = now.getDate(), wrong = (m + 4) % 12 + 1;
+  if (c.V === 'NT' || c.V === 1 || act === 'command' || (act === 'ask' && !c.awake)) return '';
+  if (c.V === 2) return ['으으…', '끄으응…', '어으…'][c.line];
+  if (c.V === 3) return ['아파…', '엄마…', '안 돼…'][c.line];
+  if (act === 'pain') return '아야! 아파요, 왜 그러세요!';
+  return c.V === 5
+    ? [`${c.name}입니다. 여기는 병원 응급실이고, 오늘은 ${m}월 ${d}일이에요.`, `${c.name}이요. 응급실이잖아요. 오늘 ${m}월 ${d}일이고요.`, `제 이름은 ${c.name}이고, 지금 응급실이죠. ${m}월 ${d}일입니다.`][c.line]
+    : [`${c.name}입니다. 여기… 우리 집 아니에요? 지금 ${wrong}월이잖아요.`, `${c.name}인데요, 여기 회사죠? 오늘은 ${wrong}월 ${d <= 28 ? d : 28}일이고요.`, `${c.name}입니다. 여기는 학교고요, 지금은 ${now.getFullYear() - 20}년이에요.`][c.line];
+}
+function reason(c, p) {
+  const t = truth(c)[p];
+  let s = LEVELS[p][t][1];
+  if (p === 'M' && c.weakSide) {
+    const good = c.weakSide === '왼' ? '오른' : '왼';
+    s += `. ${good}팔은 M${t}, ${c.weakSide}팔은 M${Math.min(c.left, c.right)}이므로 더 좋은 쪽으로 채점합니다`;
+  }
+  return s + '.';
+}
+
+/* ---------- 환자 그림 ---------- */
+// 각도(도): 0 = 발쪽, + = 몸 바깥쪽, - = 몸 안쪽. up=위팔, fore=아래팔, wrist=손목
+// roll: 1 기본, -1 전완이 안쪽으로 완전히 돌아감 / fist: 0 편 손, 1 엄지를 말아 쥔 주먹
+const REST = { up:20, fore:-14, wrist:0, roll:1, fist:.25, knee:13, foot:28, size:1 };
+const pose = o => ({ ...REST, ...o });
+// near = 자극받는 쪽(화면 왼쪽), far = 반대쪽. rise = 반응이 완성되는 데 걸리는 초. 동작이 달라 보이면 여기서 조정
+const EXTEND = pose({ up:13, fore:13, wrist:32, roll:-1, fist:.85, knee:0, foot:-8 });
+const MOTION = {
+  5: { rise:.8, near:REST, far:pose({ up:-52, fore:-161, fist:.1 }) },
+  4: { rise:.25, near:pose({ up:22, fore:138, wrist:-20, fist:.1, knee:30 }), far:pose({ up:16, fore:118, wrist:-16, fist:.15, knee:18 }) },
+  3: { rise:1.5, shake:.6, near:pose({ up:20, fore:-120, wrist:55, roll:.8, fist:1, knee:0, foot:-8 }), far:pose({ up:20, fore:-108, wrist:55, roll:.8, fist:1, knee:0, foot:-8 }) },
+  2: { rise:1.2, shake:1, near:EXTEND, far:EXTEND },
+  1: { rise:1, near:REST, far:REST },
+};
+const LENGTH = { ask:7, command:5.5, pain:5.6 }, STIM = .5, RELEASE = 3.9;
+const EDGE = '#8f5f43', GOWN = '#7fb0b8', GOWN_EDGE = '#4b7f89';
+let SKIN = '#e2b08f';
+const rad = d => d * Math.PI / 180, clamp = x => Math.max(0, Math.min(1, x)), ease = x => x * x * (3 - 2 * x), n = x => x.toFixed(1);
+const pulse = (t, from, to, rise = .25) => ease(clamp((t - from) / rise)) * (1 - ease(clamp((t - to) / .5)));
+
+const limb = (x1, y1, x2, y2, w, fill, edge) =>
+  [[w + 3, edge], [w, fill]].map(([sw, c]) => `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`).join('');
+function hand(x, y, s, p) {
+  const len = 14 * (1 - p.fist), tx = -14 + 15 * p.fist, ty = 13 - 2 * p.fist;
+  const open = [-6.5, -2.2, 2.2, 6.5].map(fx => limb(fx, 11, fx * 1.1, 12 + len, 4.2, SKIN, EDGE)).join('') + limb(-6, 4, tx, ty, 5, SKIN, EDGE);
+  const fist = `<rect x="-10" y="2" width="20" height="17" rx="7" fill="${SKIN}" stroke="${EDGE}" stroke-width="1.5"/><path d="M-4.5 12v6M0 12v6M4.5 12v6" stroke="${EDGE}" stroke-width="1.3"/>` + limb(-7, 6, 4, 10, 4.5, SKIN, EDGE);
+  return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(-s * (p.fore + p.wrist))}) scale(${(s * p.roll * p.size).toFixed(2)} ${p.size.toFixed(2)})">
+    <rect x="-9" y="-3" width="18" height="17" rx="6" fill="${SKIN}" stroke="${EDGE}" stroke-width="1.5"/>${p.fist > .6 ? fist : open}</g>`;
+}
+function arm(s, p) {
+  const sx = 180 + s * 46, sy = 134;
+  const ex = sx + s * 72 * Math.sin(rad(p.up)), ey = sy + 72 * Math.cos(rad(p.up));
+  const hx = ex + s * 62 * Math.sin(rad(p.fore)), hy = ey + 62 * Math.cos(rad(p.fore));
+  return limb(sx, sy, ex, ey, 20, SKIN, EDGE) + limb(sx, sy, sx + (ex - sx) * .55, sy + (ey - sy) * .55, 26, GOWN, GOWN_EDGE) + limb(ex, ey, hx, hy, 16, SKIN, EDGE) + hand(hx, hy, s, p);
+}
+function leg(s, p) {
+  const hx = 180 + s * 19, kx = hx + s * (4 + p.knee), ky = 376 - p.knee * .7, ax = hx + s * 6, ay = 446 - p.knee * 1.1;
+  return `<g transform="translate(${n(ax)} ${n(ay)}) rotate(${n(-s * p.foot)})"><ellipse cx="0" cy="13" rx="9" ry="${n(16 - p.foot * .1)}" fill="${SKIN}" stroke="${EDGE}" stroke-width="1.5"/></g>`
+    + limb(hx, 300, kx, ky, 25, SKIN, EDGE) + limb(kx, ky, ax, ay, 19, SKIN, EDGE);
+}
+function examiner(k) {
+  const d = (1 - k) * -60;
+  return k < .01 ? '' : `<g transform="translate(${n(d)} ${n(d)})">${limb(0, -22, 108, 88, 24, '#4c78c2', '#2b4c86')}${limb(112, 90, 141, 101, 9, '#6d97dc', '#2b4c86')}${limb(108, 98, 130, 119, 9, '#6d97dc', '#2b4c86')}</g>`;
+}
+function sidePose(m, side, act, t) {
+  let target = REST, k = 0, shake = 0;
+  if (act === 'command' && m === 6) {
+    k = pulse(t, 1.1, 4.4, .5);
+    const grip = pulse(t, 1.6, 2.2) + pulse(t, 3, 3.6);
+    return blend(pose({ up:20, fore:72, size:1.35, fist:clamp(grip) }), k);
+  }
+  if (act === 'pain') {
+    const mo = MOTION[Math.min(m, 5)];
+    target = mo[side]; k = pulse(t, STIM + .15, RELEASE, mo.rise); shake = mo.shake || 0;
+    const p = blend(target, k);
+    p.fore += Math.sin(t * 34) * shake * k;
+    if (m >= 5 && side === 'far' && k > .95) p.fore += Math.sin(t * 9) * 5;
+    return p;
+  }
+  return { ...REST };
+}
+function blend(target, k) { const p = {}; for (const key in REST) p[key] = REST[key] + (target[key] - REST[key]) * k; return p; }
+function eyeOpen(c, act, t, clock) {
+  if (c.E === 4) return clock % 3.7 < .13 ? 0 : 1;
+  if (c.E === 3 && act) return act === 'pain' ? pulse(t, STIM, 4.8) : pulse(t, .8, act === 'ask' ? 6.3 : 4.8);
+  if (c.E === 2 && act === 'pain') return pulse(t, STIM + .3, 4.6);
+  return 0;
+}
+function draw(c, act, t, clock) {
+  SKIN = c.skin;
+  // 화면 기준: far(화면 오른쪽)가 좋은 쪽. mirror면 전체를 뒤집는다. 누운 환자의 오른팔은 화면 왼쪽에 있다.
+  const near = sidePose(Math.min(c.left, c.right), 'near', act, t), far = sidePose(best(c), 'far', act, t);
+  const press = act === 'pain' ? pulse(t, STIM - .4, RELEASE - .1, .4) : 0, crossing = act === 'pain' && best(c) >= 5;
+  const open = eyeOpen(c, act, t, clock), wince = best(c) > 1 ? press * 3 : 0;
+  const hair = c.age >= 65 ? '#a9a9a6' : '#3a3231', talking = act && patientLine(c, act, t) ? 1.5 + Math.abs(Math.sin(t * 9)) * 3 : 0;
+  const eye = x => c.E === 'NT'
+    ? `<ellipse cx="${x}" cy="64" rx="11.5" ry="11" fill="#b8687e" opacity=".55"/><ellipse cx="${x}" cy="63" rx="9" ry="7.5" fill="#cf8791" stroke="#94506a" stroke-width="1"/><path d="M${x - 7} 67q7 3.5 14 0" stroke="#4b2a33" stroke-width="2" fill="none" stroke-linecap="round"/>`
+    : open > .15 ? `<ellipse cx="${x}" cy="64" rx="7.5" ry="${n(5 * open)}" fill="#fff" stroke="#4b3428" stroke-width="1.6"/><circle cx="${x}" cy="64" r="${n(3.2 * open)}" fill="#2d211b"/>`
+    : `<path d="M${x - 6} 65q6 4 12 0" fill="none" stroke="#4b3428" stroke-width="2" stroke-linecap="round"/>`;
+  const mouth = c.V === 'NT'
+    ? `<path d="M180 86 Q214 92 236 74 T600 60" fill="none" stroke="#4f7f98" stroke-width="10"/><path d="M180 86 Q214 92 236 74 T600 60" fill="none" stroke="#d5edf7" stroke-width="7"/><rect x="160" y="80" width="40" height="8" rx="2" fill="#fffdf2" stroke="#a9a48c"/><circle cx="180" cy="85" r="5.5" fill="#d5edf7" stroke="#4f7f98" stroke-width="2"/>`
+    : talking ? `<ellipse cx="180" cy="86" rx="7" ry="${n(talking)}" fill="#6b2b2b"/>` : '<path d="M172 86h16" stroke="#4b3428" stroke-width="2" stroke-linecap="round"/>';
+  return `<g${c.mirror ? ' transform="translate(360 0) scale(-1 1)"' : ''}>
+    <rect x="62" y="8" width="236" height="476" rx="16" fill="#f7fafa" stroke="#b5c6ca" stroke-width="2"/>
+    <rect x="112" y="18" width="136" height="88" rx="18" fill="#fff" stroke="#c9d6d9" stroke-width="2"/>
+    ${leg(-1, near)}${leg(1, far)}
+    ${c.sex === '여' ? `<path d="M148 60 Q144 22 180 23 Q216 22 212 60 L217 108 Q180 120 143 108Z" fill="${hair}"/>` : ''}
+    <rect x="167" y="88" width="26" height="36" fill="${SKIN}"/>
+    <path d="M133 122 Q158 114 166 112 Q180 128 194 112 Q202 114 227 122 L222 220 L232 330 Q180 342 128 330 L138 220 Z" fill="${GOWN}" stroke="${GOWN_EDGE}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M150 62 Q148 26 180 26 Q212 26 210 62 Z" fill="${hair}"/>
+    <ellipse cx="180" cy="65" rx="28" ry="34" fill="${SKIN}" stroke="${EDGE}" stroke-width="1.5"/>
+    <path d="M153 52 Q160 32 180 34 Q200 32 207 52 Q200 26 180 26 Q160 26 153 52Z" fill="${hair}"/>
+    ${eye(168)}${eye(192)}
+    <path d="M161 53 L174 ${n(53 + wince)} M199 53 L186 ${n(53 + wince)} M180 68 l-3 8 h5" fill="none" stroke="#4b3428" stroke-width="2" stroke-linecap="round"/>
+    ${mouth}
+    ${arm(-1, near)}${crossing ? '' : arm(1, far)}${examiner(press)}${crossing ? arm(1, far) : ''}</g>`;
+}
+const patientLine = (c, act, t) => {
+  const [from, to] = act === 'ask' ? [1.1, 6.6] : [STIM + .4, 4.4];
+  return t >= from && t < to ? speech(c, act) : '';
+};
+
+/* ---------- 진행 ---------- */
+const $ = id => document.getElementById(id);
+const STAFF = { ask:'“성함이 어떻게 되세요? 여기가 어디예요? 오늘 며칠이에요?”', command:'“제 손을 꽉 쥐었다 펴보세요.”', pain:'승모근을 압박합니다.' };
+let cases = [], at = 0, act = null, actStart = 0, shownAt = 0, done = false, log = [];
+const show = id => ['start', 'drill', 'result'].forEach(x => $(x).hidden = x !== id);
+const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+
+function begin() { cases = makeSet(); at = 0; log = []; show('drill'); nextPatient(); }
+function nextPatient() {
+  const c = cases[at];
+  act = null; done = false; shownAt = performance.now();
+  $('who').textContent = `환자 ${at + 1}/10 · ${c.name}, ${c.age}세`;
+  $('score').reset(); $('score').hidden = false; $('answer').hidden = true;
+  $('submit').textContent = '제출'; $('submit').disabled = true;
+  $('who').focus();
+}
+const chosen = () => Object.fromEntries(new FormData($('score')));
+function submit() {
+  if (done) { if (++at < cases.length) nextPatient(); else finish(); return; }
+  const c = cases[at], mine = chosen(), t = truth(c), sec = (performance.now() - shownAt) / 1000;
+  if (PARTS.some(p => !mine[p])) return;
+  done = true;
+  log.push({ mine, t, sec });
+  PARTS.forEach(p => learn(p + t[p], mine[p] !== t[p])); save();
+  $('answer').innerHTML = `<p class="total">${notation(t)}</p>` + PARTS.map(p => mine[p] === t[p]
+    ? `<p><b class="ok">${p} 맞음</b> ${reason(c, p)}</p>`
+    : `<p><b class="bad">${p} 틀림</b> ${p} ${mine[p]} → <b>${p} ${t[p]}</b>. ${reason(c, p)}</p>`).join('')
+    + `<p class="note">${sec.toFixed(1)}초 걸렸습니다. 위 버튼으로 반응을 다시 볼 수 있습니다.</p>`;
+  $('score').hidden = true; $('answer').hidden = false;
+  $('submit').textContent = at + 1 < cases.length ? '다음 환자' : '결과 보기';
+  $('submit').focus();
+}
+function finish() {
+  const mix = {};
+  log.forEach(r => PARTS.forEach(p => { if (r.mine[p] !== r.t[p]) { const k = `${p} ${r.t[p]}|${p} ${r.mine[p]}`; mix[k] = (mix[k] || 0) + 1; } }));
+  const top = Object.entries(mix).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const hits = p => log.filter(r => p.every(x => r.mine[x] === r.t[x])).length;
+  $('result').innerHTML = `<h1 tabindex="-1">세 항목을 모두 맞힌 환자 ${hits(PARTS)}/${log.length}명</h1>
+    <p>판단 시간의 중앙값은 ${median(log.map(r => r.sec)).toFixed(1)}초입니다.</p>
+    <table><tr><th>항목</th><th>맞힌 환자</th></tr>${[['E','눈뜨기'],['V','언어반응'],['M','운동반응']].map(([p, name]) => `<tr><td>${p} ${name}</td><td>${hits([p])}/${log.length}명</td></tr>`).join('')}</table>
+    <h2>혼동한 구분</h2>
+    ${top.length ? `<table><tr><th>정답</th><th>내 판단</th><th>횟수</th></tr>${top.map(([k, v]) => `<tr><td>${k.split('|')[0]}</td><td>${k.split('|')[1]}</td><td>${v}회</td></tr>`).join('')}</table><p class="note">틀린 단계는 다음 세트에서 더 자주 나옵니다.</p>` : '<p>혼동한 구분이 없습니다.</p>'}
+    <div class="row"><button class="main" data-go>한 세트 더</button><button data-reset>틀린 기록 지우기</button></div>`;
+  show('result'); $('result').querySelector('h1').focus(); scrollTo(0, 0);
+}
+function frame(now) {
+  if (!$('drill').hidden) {
+    let t = (now - actStart) / 1000;
+    if (act && t > LENGTH[act]) act = null;
+    $('patient').innerHTML = draw(cases[at], act, Math.max(0, t), now / 1000);
+    setText($('staff'), act ? STAFF[act] : '');
+    setText($('said'), act ? patientLine(cases[at], act, t) : '');
+    if (!done) setText($('clock'), `${Math.max(0, Math.floor((now - shownAt) / 1000))}초`);
+  }
+  requestAnimationFrame(frame);
+}
+
+$('score').innerHTML = PARTS.map(p => `<fieldset><legend>${p}</legend>${order(p).map(v => `<label><input type="radio" name="${p}" value="${v}">${v}<small>${LEVELS[p][v][0]}</small></label>`).join('')}</fieldset>`).join('');
+$('guide').innerHTML = PARTS.map(p => order(p).map(v => `<tr><td><b>${p} ${v}</b></td><td>${LEVELS[p][v][1]}.</td></tr>`).join('')).join('');
+$('score').onchange = () => { $('submit').disabled = PARTS.some(p => !chosen()[p]); };
+$('score').onsubmit = e => { e.preventDefault(); submit(); };
+$('submit').onclick = submit;
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act) { act = b.dataset.act; actStart = performance.now(); }
+  if ('go' in b.dataset) begin();
+  if ('reset' in b.dataset && confirm('이 브라우저에 저장된 틀린 기록을 지울까요?')) { miss = {}; save(); }
+});
+requestAnimationFrame(frame);
+
+/* ---------- 자체 점검: 주소 끝에 #test를 붙이면 실행 ---------- */
+function selfTest() {
+  const ok = (x, m) => { if (!x) throw new Error('점검 실패: ' + m); };
+  ok(notation({ E:'3', V:'4', M:'5' }) === 'E3 V4 M5 = 12', '총점');
+  ok(notation({ E:'3', V:'NT', M:'5' }) === 'E3 V NT M5', 'NT면 총점 없음');
+  ok(truth({ E:2, V:2, left:2, right:5 }).M === '5' && truth({ E:2, V:2, left:4, right:1 }).M === '4', '좋은 쪽 채점');
+  ok(median([3, 1, 2]) === 2 && median([4, 1, 2, 3]) === 2.5, '중앙값');
+  ok(new Set(COMBOS).size === COMBOS.length, '조합 중복');
+  const keep = miss, seen = {};
+  try {
+    for (const m of [{}, { M3:1, E2:1 }]) for (let i = 0; i < 500; i++) {
+      miss = m;
+      const set = makeSet(), asym = set.filter(c => c.left !== c.right), tube = set.filter(c => c.V === 'NT');
+      ok(set.length === 10 && asym.length >= 1 && tube.length >= 1, '세트 구성');
+      ok(asym.every(c => !!c.weakSide && (c.weakSide === '왼') === (c.left < c.right)), '약한 쪽 표시');
+      set.forEach(c => {
+        const t = truth(c);
+        PARTS.forEach(p => { ok(LEVELS[p][t[p]], '없는 단계'); if (m.M3) return; seen[p + t[p]] = 1; });
+        ok(!(c.V === 5 && t.M !== '6'), '어울리지 않는 조합');
+        ok(!(c.V === 'NT' && (speech(c, 'ask') || speech(c, 'pain'))), '삽관 환자가 말함');
+        ok(c.V === 'NT' || (c.V === 1) === !(speech(c, 'ask') || speech(c, 'pain')), '언어반응 표시');
+      });
+    }
+    PARTS.forEach(p => order(p).forEach(v => ok(seen[p + v], `${p}${v}가 출제되지 않음`)));
+    const rate = m => { miss = m; let k = 0; for (let i = 0; i < 1000; i++) k += drawCombos(10).filter(x => x[2] === '3').length; return k; };
+    ok(rate({ M3:1 }) > rate({}) * 1.2, '틀린 단계 추가 출제');
+  } finally { miss = keep; }
+  return '자체 점검 통과';
+}
+if (location.hash === '#test') { try { alert(selfTest()); } catch (e) { alert(e.message); } }
+</script>
+</body>
+</html>
